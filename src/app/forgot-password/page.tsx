@@ -34,9 +34,6 @@ export default function ForgotPasswordPage() {
         <div className="space-y-4">
           <div className="rounded-xl border border-white/10 bg-white/5 p-4 text-sm text-white/90">
             {msg}
-            <p className="mt-2 text-xs text-white/50">
-              Check your inbox (and spam folder). In development, the code is also logged to the server terminal.
-            </p>
           </div>
           <Link
             href={`/reset-password?email=${encodeURIComponent(email)}`}
