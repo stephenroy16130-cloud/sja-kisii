@@ -3,7 +3,11 @@ import { crewName } from "@/lib/crews";
 import { db } from "@/lib/db";
 import { fmt } from "@/lib/meetings";
 import { canVerifyFor, canViewQr, EVENT_TYPE, loadEvent, type QrKind } from "@/lib/qr";
+import { can } from "@/lib/rbac";
 import CheckinReview from "./checkin-review";
+import SubmitAttendance from "./submit-attendance";
+
+const SUBMIT_PATH: Partial<Record<QrKind, string>> = { meeting: "submit-attendance" };
 
 // Scans waiting for a leader to confirm. Each leader sees only the people they may verify.
 export default async function PendingCheckins({ kind, id }: { kind: QrKind; id: string }) {
@@ -23,6 +27,22 @@ export default async function PendingCheckins({ kind, id }: { kind: QrKind; id: 
   const pending = mine.filter((r) => r.status === "PENDING");
   const confirmed = mine.filter((r) => r.status === "CONFIRMED").length;
   const rejected = mine.filter((r) => r.status === "REJECTED").length;
+
+  // A crew leader (not DO Admin) can submit once every scan in their crew is decided
+  const submitPath = SUBMIT_PATH[kind];
+  const isCrewLeader = can(user, "crew:record_attendance") && user.crewId !== null;
+  const submission =
+    submitPath && isCrewLeader
+      ? await db.crewAttendanceSubmission.findUnique({
+          where: { kind_eventId_crewId: { kind: EVENT_TYPE[kind], eventId: id, crewId: user.crewId! } },
+          select: { submittedAt: true, submittedById: true },
+        })
+      : null;
+  let submittedByName: string | null = null;
+  if (submission) {
+    const by = await db.user.findUnique({ where: { id: submission.submittedById }, select: { fullName: true } });
+    submittedByName = by?.fullName ?? null;
+  }
 
   return (
     <section className="rounded-3xl border border-white/10 bg-card p-6">
@@ -44,6 +64,14 @@ export default async function PendingCheckins({ kind, id }: { kind: QrKind; id: 
             crew: crewName(r.crewId),
             at: fmt(r.scannedAt),
           }))}
+        />
+      )}
+      {submitPath && isCrewLeader && (
+        <SubmitAttendance
+          path={`/api/meetings/${id}/${submitPath}`}
+          disabled={pending.length > 0}
+          submittedAt={submission?.submittedAt.toISOString() ?? null}
+          submittedBy={submittedByName}
         />
       )}
     </section>

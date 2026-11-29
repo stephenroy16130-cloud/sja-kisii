@@ -13,7 +13,6 @@ import { can } from "@/lib/rbac";
 import { isLeader as isDivisionLeader } from "@/lib/leaderboard";
 import ApologyActions from "./apology-actions";
 import ApologyForm from "./apology-form";
-import AttendanceRoster, { type RosterMember } from "./attendance-roster";
 
 export const dynamic = "force-dynamic";
 
@@ -66,30 +65,6 @@ export default async function MeetingPage({ params }: { params: Promise<{ id: st
   const count = (crew: number, s: string) =>
     summaryRows?.find((r) => r.crewId === crew && r.status === s)?._count._all ?? 0;
 
-  let roster: RosterMember[] = [];
-  if (isLeader && crewId !== null) {
-    const members = await db.user.findMany({
-      where: { crewId, status: "ACTIVE", isDeveloper: false },
-      orderBy: { fullName: "asc" },
-      select: { id: true, fullName: true, username: true },
-    });
-    const ids = members.map((m) => m.id);
-    const [records, excusedRows] = await Promise.all([
-      db.attendanceRecord.findMany({ where: { meetingId: id, userId: { in: ids } }, select: { userId: true, status: true } }),
-      db.apology.findMany({ where: { meetingId: id, status: "APPROVED", userId: { in: ids } }, select: { userId: true } }),
-    ]);
-    const rec = new Map(records.map((r) => [r.userId, r.status]));
-    const exc = new Set(excusedRows.map((e) => e.userId));
-    roster = members.map((m) => {
-      const status: RosterMember["status"] = exc.has(m.id)
-        ? "EXCUSED"
-        : rec.get(m.id) === "PRESENT"
-          ? "PRESENT"
-          : "ABSENT";
-      return { ...m, status };
-    });
-  }
-
   return (
     <div className="space-y-4">
       <Link href="/dashboard/meetings" className="text-sm text-white/50 hover:text-white">
@@ -121,16 +96,6 @@ export default async function MeetingPage({ params }: { params: Promise<{ id: st
         </p>
         <ApologyForm meetingId={id} locked={locked} existing={myApology} />
       </section>
-
-      {isLeader && (
-        <section className={card}>
-          <h2 className={h2}>Record attendance{crewId !== null ? ` · ${crewName(crewId)}` : ""}</h2>
-          <p className="mb-5 mt-1 text-sm text-white/50">
-            Members with an approved apology are marked Excused automatically.
-          </p>
-          <AttendanceRoster meetingId={id} members={roster} open={started} opensAt={fmt(meeting.startsAt)} />
-        </section>
-      )}
 
       {apologies && (
         <section className={card}>

@@ -20,23 +20,6 @@ export function initOfflineUi() {
 
   if (location.pathname.startsWith("/login")) clearSaved();
 
-  const bar = document.createElement("div");
-  bar.setAttribute("role", "status");
-  Object.assign(bar.style, {
-    position: "fixed",
-    top: "0",
-    left: "0",
-    right: "0",
-    zIndex: "2147483000",
-    display: "none",
-    padding: "calc(env(safe-area-inset-top, 0px) + 6px) 12px 6px",
-    background: "#facc15",
-    color: "#000",
-    font: "500 12px/1.4 system-ui, sans-serif",
-    textAlign: "center",
-  });
-  document.body.appendChild(bar);
-
   const toast = document.createElement("div");
   Object.assign(toast.style, {
     position: "fixed",
@@ -83,19 +66,6 @@ export function initOfflineUi() {
       return "";
     }
   }
-
-  async function sync() {
-    if (navigator.onLine) {
-      bar.style.display = "none";
-      return;
-    }
-    bar.textContent =
-      "You're offline. Saved pages still open. Check-in, payments, Ask SJA and changes need a connection." + (await savedStamp());
-    bar.style.display = "block";
-  }
-  window.addEventListener("online", () => void sync());
-  window.addEventListener("offline", () => void sync());
-  void sync();
 
   // Any change (save, check-in, payment, question) is refused politely while offline
   const realFetch = window.fetch.bind(window);

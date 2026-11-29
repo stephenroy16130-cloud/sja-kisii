@@ -143,26 +143,27 @@ model User {
   createdAt              DateTime           @default(now())
   updatedAt              DateTime           @updatedAt
 
-  passwordResets     PasswordResetToken[]
-  attendance         AttendanceRecord[]      @relation("AttendanceMember")
-  recordedAttendance AttendanceRecord[]      @relation("AttendanceRecorder")
-  apologies          Apology[]
-  meetingsCreated    Meeting[]
-  fieldOpsCreated    FieldOp[]
-  trainingsCreated   Training[]              @relation("TrainingCreator")
-  trainingsVerified  Training[]              @relation("TrainingVerifier")
-  orders             Order[]
-  transactions       Transaction[]
-  announcements      Announcement[]
-  rsvps              AnnouncementRsvp[]
-  instrumentsHeld    InstrumentIssuanceLog[] @relation("IssuedTo")
-  instrumentsIssued  InstrumentIssuanceLog[] @relation("IssuedBy")
-  instrumentsTaken   InstrumentIssuanceLog[] @relation("ReceivedBy")
-  articles           Article[]
-  documents          Document[]
-  auditLogs          AuditLog[]
-  requestsMade       MembershipRequest[]     @relation("RequestedBy")
-  requestsAboutMe    MembershipRequest[]     @relation("RequestTarget")
+  passwordResets            PasswordResetToken[]
+  attendance                AttendanceRecord[]         @relation("AttendanceMember")
+  recordedAttendance        AttendanceRecord[]         @relation("AttendanceRecorder")
+  apologies                 Apology[]
+  meetingsCreated           Meeting[]
+  fieldOpsCreated           FieldOp[]
+  trainingsCreated          Training[]                 @relation("TrainingCreator")
+  trainingsVerified         Training[]                 @relation("TrainingVerifier")
+  orders                    Order[]
+  transactions              Transaction[]
+  announcements             Announcement[]
+  rsvps                     AnnouncementRsvp[]
+  instrumentsHeld           InstrumentIssuanceLog[]    @relation("IssuedTo")
+  instrumentsIssued         InstrumentIssuanceLog[]    @relation("IssuedBy")
+  instrumentsTaken          InstrumentIssuanceLog[]    @relation("ReceivedBy")
+  articles                  Article[]
+  documents                 Document[]
+  auditLogs                 AuditLog[]
+  requestsMade              MembershipRequest[]        @relation("RequestedBy")
+  requestsAboutMe           MembershipRequest[]        @relation("RequestTarget")
+  crewAttendanceSubmissions CrewAttendanceSubmission[]
 
   @@unique([idType, idNumber])
   @@index([status])
@@ -692,4 +693,18 @@ model BirthdayWish {
 model BirthdayOptOut {
   userId    String   @id
   createdAt DateTime @default(now())
+}
+
+model CrewAttendanceSubmission {
+  id            String    @id @default(cuid())
+  kind          EventType
+  eventId       String
+  crewId        Int
+  submittedById String
+  submittedBy   User      @relation(fields: [submittedById], references: [id])
+  submittedAt   DateTime  @default(now())
+  reminded      Boolean   @default(false)
+
+  @@unique([kind, eventId, crewId])
+  @@index([kind, eventId])
 }
