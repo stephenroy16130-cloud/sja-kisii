@@ -55,30 +55,33 @@ export const POST = route(async (req: Request) => {
         console.error("A password reset was requested but email is not set up");
         return;
       }
+      // RESET_EMAIL_V2
       const text =
-        `Hello ${user.fullName},\n\n` +
-        `Your SJA Kisii password reset code is: ${code}\n\n` +
-        `This code will expire in 15 minutes.\n\n` +
-        (link ? `You can also reset your password directly using this link:\n${link}\n\n` : "") +
-        `If you did not ask for this, ignore this email. Your password has not changed.`;
+        `Hi ${user.fullName},\n\n` +
+        `We got a request to reset your SJA Kisii password. Your code is:\n\n` +
+        `${code}\n\n` +
+        `This code expires in 15 minutes and works once.\n\n` +
+        (link ? `Or reset it directly here:\n${link}\n\n` : "") +
+        `Didn\u2019t request this? No action needed \u2014 your password is safe and nothing has changed.\n\n` +
+        `Stay safe,\nSJA Kisii`;
 
+      // RESET_EMAIL_V2
       const html =
-        `<div style="font-family: Arial, sans-serif; max-width: 540px; margin: 0 auto; padding: 24px; color: #111;">` +
-        `<h2 style="margin-bottom: 12px; color: #111;">Password Reset Code</h2>` +
-        `<p>Hello <strong>${escapeHtml(user.fullName)}</strong>,</p>` +
-        `<p>Someone requested to reset your SJA Kisii account password. Use the 6-digit code below to set a new password:</p>` +
-        `<div style="margin: 24px 0; padding: 20px; text-align: center; background-color: #f4f4f5; border-radius: 8px; border: 1px solid #e4e4e7;">` +
-        `<span style="font-size: 32px; font-weight: bold; letter-spacing: 6px; color: #09090b; font-family: monospace;">${code}</span>` +
+        `<div style="font-family: -apple-system, Segoe UI, Arial, sans-serif; max-width: 540px; margin: 0 auto; padding: 32px 24px; color: #e4e4e7; background-color: #0a0a0a;">` +
+        `<p style="font-size: 11px; letter-spacing: 3px; text-transform: uppercase; color: #d4af37; margin: 0 0 16px;">St John Ambulance Kisii University</p>` +
+        `<h2 style="margin: 0 0 16px; color: #fff; font-weight: 300; font-size: 24px;">Reset your password</h2>` +
+        `<p style="color: #a1a1aa; line-height: 1.6;">Hi ${escapeHtml(user.fullName)}, we got a request to reset your account password. Use the code below, which works once and expires in 15 minutes:</p>` +
+        `<div style="margin: 28px 0; padding: 24px; text-align: center; background-color: #18181b; border-radius: 16px; border: 1px solid #27272a;">` +
+        `<span style="font-size: 34px; font-weight: 600; letter-spacing: 8px; color: #d4af37; font-family: monospace;">${code}</span>` +
         `</div>` +
-        `<p style="font-size: 14px; color: #666;">This code expires in <strong>15 minutes</strong>.</p>` +
         (link
-          ? `<p style="margin-top: 24px;"><a href="${link}" style="background-color: #18181b; color: #ffffff; padding: 10px 20px; border-radius: 6px; text-decoration: none; display: inline-block; font-size: 14px;">Reset Password Directly</a></p>`
+          ? `<p style="text-align: center; margin: 0 0 28px;"><a href="${link}" style="background-color: #d4af37; color: #000; padding: 12px 24px; border-radius: 999px; text-decoration: none; display: inline-block; font-size: 13px; font-weight: 500;">Reset password directly</a></p>`
           : "") +
-        `<hr style="border: none; border-top: 1px solid #e4e4e7; margin: 24px 0;" />` +
-        `<p style="font-size: 12px; color: #888;">If you did not request this, you can safely ignore this email.</p>` +
+        `<hr style="border: none; border-top: 1px solid #27272a; margin: 24px 0;" />` +
+        `<p style="font-size: 12px; color: #71717a; line-height: 1.6;">Didn\u2019t request this? No action is needed \u2014 your password has not changed.</p>` +
         `</div>`;
 
-      await sendMail(user.email, "Your SJA Kisii password reset code", text, html);
+      await sendMail(user.email, "Your password reset code", text, html);
     } catch (e) {
       console.error("Reset email failed", e);
     }
