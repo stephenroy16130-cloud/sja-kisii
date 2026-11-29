@@ -23,10 +23,16 @@ export const POST = route(async (req: Request) => {
 
   const tokenHash = createHash("sha256").update(`${user.id}:${code}`).digest("hex");
 
-  const record = await db.passwordResetToken.findUnique({ where: { tokenHash } });
-  if (!record || record.usedAt || record.expiresAt < new Date()) {
+  const MAX_CODE_FAILS = 8;
+  const row = await db.passwordResetToken.findFirst({ where: { userId: user.id } });
+  if (!row || row.usedAt || row.expiresAt < new Date() || (row.fails ?? 0) >= MAX_CODE_FAILS) {
     throw new HttpError(400, "This reset code is invalid or has expired. Please request a new one.");
   }
+  if (row.tokenHash !== tokenHash) {
+    await db.passwordResetToken.update({ where: { id: row.id }, data: { fails: { increment: 1 } } });
+    throw new HttpError(400, "This reset code is invalid or has expired. Please request a new one.");
+  }
+  const record = row;
 
   await db.$transaction([
     db.user.update({

@@ -141,3 +141,33 @@ export function initOfflineUi() {
     true
   );
 }
+
+// Visually disables online-only links while offline, Spotify-style, and restores them when back online
+function paintLocks() {
+  document.querySelectorAll<HTMLAnchorElement>("a[href]").forEach((a) => {
+    let path = "";
+    try {
+      const u = new URL(a.href, location.href);
+      if (u.origin !== location.origin) return;
+      path = u.pathname;
+    } catch {
+      return;
+    }
+    const locked = !navigator.onLine && NEEDS_INTERNET.some((r) => r.test(path));
+    a.classList.toggle("sja-locked", locked);
+    a.setAttribute("aria-disabled", locked ? "true" : "false");
+  });
+}
+if (typeof document !== "undefined") {
+  const style = document.createElement("style");
+  style.textContent = `
+    .sja-locked { opacity: .4; pointer-events: none; filter: grayscale(.6); position: relative; }
+    .sja-locked::after { content: "🔒"; position: absolute; top: 2px; right: 2px; font-size: 11px; }
+  `;
+  document.head.appendChild(style);
+  window.addEventListener("online", paintLocks);
+  window.addEventListener("offline", paintLocks);
+  document.addEventListener("DOMContentLoaded", paintLocks);
+  new MutationObserver(paintLocks).observe(document.body, { childList: true, subtree: true });
+  setTimeout(paintLocks, 300);
+}

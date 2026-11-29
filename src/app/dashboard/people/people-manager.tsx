@@ -194,7 +194,7 @@ function LeadershipLock({ locked, vacant }: { locked: boolean; vacant: string[] 
   );
 }
 
-function PersonRow({ person, locked, mode, meId }: { person: Person; locked: boolean; mode: Mode; meId: string }) {
+function PersonRow({ person, locked, mode, meId, currentDoAdmin }: { person: Person; locked: boolean; mode: Mode; meId: string; currentDoAdmin?: string }) {
   const router = useRouter();
   const [titles, setTitles] = useState<string[]>(person.titles);
   const [crew, setCrew] = useState("");
@@ -205,6 +205,10 @@ function PersonRow({ person, locked, mode, meId }: { person: Person; locked: boo
   const toggle = (t: string) => setTitles((cur) => flip(cur, t));
 
   async function save() {
+    const addingDoAdmin = titles.includes("DO_ADMIN") && !person.titles.includes("DO_ADMIN");
+    if (addingDoAdmin && currentDoAdmin && currentDoAdmin !== person.fullName) {
+      if (!window.confirm(`${currentDoAdmin} is currently DO Admin. Appointing ${person.fullName} will remove their title. Are you sure?`)) return;
+    }
     setBusy(true);
     setMsg("");
     try {
@@ -256,7 +260,8 @@ function PersonRow({ person, locked, mode, meId }: { person: Person; locked: boo
   );
 }
 
-function ProvisionForm({ mode }: { mode: Mode }) {
+function ProvisionForm({ mode, currentDoAdmin }: { mode: Mode; currentDoAdmin?: string }) {
+  // CONFIRM_DO_ADMIN
   const router = useRouter();
   const [titles, setTitles] = useState<string[]>(mode === "appoint" ? ["DO_ADMIN"] : []);
   const [msg, setMsg] = useState("");
@@ -267,6 +272,9 @@ function ProvisionForm({ mode }: { mode: Mode }) {
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (mode === "appoint" && titles.includes("DO_ADMIN") && currentDoAdmin) {
+      if (!window.confirm(`${currentDoAdmin} is currently DO Admin. Appointing a new account will remove their title. Are you sure?`)) return;
+    }
     setError("");
     setMsg("");
     setBusy(true);
@@ -352,7 +360,7 @@ export default function PeopleManager({
           <h2 className="mb-4 text-xl font-light">
             {mode === "appoint" ? "Create a DO Admin account" : "Create a leader account"}
           </h2>
-          <ProvisionForm mode={mode} />
+          <ProvisionForm mode={mode} currentDoAdmin={leaders.divisional.find((d) => d.label === "DO Admin")?.holders[0]} />
         </section>
       )}
 
@@ -365,7 +373,7 @@ export default function PeopleManager({
         ) : (
           <div className="space-y-3">
             {people.map((p) => (
-              <PersonRow key={p.id + p.titles.join()} person={p} locked={locked} mode={mode} meId={meId} />
+              <PersonRow key={p.id + p.titles.join()} person={p} locked={locked} mode={mode} meId={meId} currentDoAdmin={leaders.divisional.find((d) => d.label === "DO Admin")?.holders[0]} />
             ))}
           </div>
         )}

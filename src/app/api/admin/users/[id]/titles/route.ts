@@ -44,6 +44,24 @@ export const PUT = route(async (req: Request, ctx: { params: Promise<{ id: strin
   if (admin && changed.includes("DO_ADMIN")) {
     throw new HttpError(403, "Only the Divisional Superintendent appoints or replaces the DO Admin");
   }
+  // ONLY_ONE_DO_ADMIN: granting it replaces whoever currently holds it
+  let replaced: { id: string; fullName: string } | null = null;
+  if (added.includes("DO_ADMIN")) {
+    const current = await db.user.findFirst({
+      where: { titles: { has: "DO_ADMIN" }, status: "ACTIVE", NOT: { id: target.id } },
+      select: { id: true, fullName: true, titles: true },
+    });
+    if (current) {
+      await db.user.update({ where: { id: current.id }, data: { titles: current.titles.filter((t) => t !== "DO_ADMIN") } });
+      await audit(actor.id, "TITLES_CHANGED", "User", current.id, {
+        before: current.titles,
+        after: current.titles.filter((t) => t !== "DO_ADMIN"),
+        reason: "Replaced as DO Admin",
+      });
+      replaced = { id: current.id, fullName: current.fullName };
+    }
+  }
+
   // Promotions can be locked once every post is filled. Taking titles away always works.
   if (admin && added.length > 0 && (await leadershipLocked())) {
     throw new HttpError(409, "Promotions are locked. Reopen them on the People page to promote.");
@@ -60,6 +78,11 @@ export const PUT = route(async (req: Request, ctx: { params: Promise<{ id: strin
   });
   await audit(actor.id, "TITLES_CHANGED", "User", id, { before: target.titles, after: next, crewId: updated.crewId });
 
+  if (replaced) {
+    after(() =>
+      notifyUsers([replaced!.id], { title: "Your role changed", body: "You are no longer DO Admin.", url: "/dashboard", tag: "role-" + replaced!.id })
+    );
+  }
   if (changed.length > 0) {
     after(() =>
       notifyUsers([target.id], {

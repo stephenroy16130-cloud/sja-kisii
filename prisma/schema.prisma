@@ -197,6 +197,7 @@ model PasswordResetToken {
   tokenHash String    @unique
   expiresAt DateTime
   usedAt    DateTime?
+  fails     Int       @default(0)
   createdAt DateTime  @default(now())
 }
 

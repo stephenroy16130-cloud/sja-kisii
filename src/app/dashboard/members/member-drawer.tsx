@@ -5,6 +5,7 @@ import Avatar from "@/components/avatar";
 import RemoveMember from "./remove-member";
 import AdmissionNumber from "./admission-number";
 import ResetPassword from "./reset-password";
+import DeactivateMember from "./deactivate-member";
 import TrophyBadge from "@/components/trophy-badge";
 import { crewColor, crewName } from "@/lib/crews";
 import { GENDER_LABEL, ID_LABEL } from "@/lib/profile";
@@ -144,6 +145,7 @@ export default function MemberDrawer({ memberId, onClose }: { memberId: string; 
             <Row label="Joined" value={fmtDate(data.official.joinedAt)} />
             <AdmissionNumber memberId={memberId} />
             <ResetPassword memberId={memberId} />
+            <DeactivateMember memberId={memberId} active={data.official.status === "ACTIVE"} />
             <RemoveMember memberId={memberId} name={data.official.fullName} onRemoved={close} />
             <p className="mt-5 text-[11px] text-white/35">Opening these details is recorded in the audit log.</p>
           </div>
