@@ -1,19 +1,19 @@
 import EventManage from "@/components/event-manage";
-import { BAND_TITLES, inBand } from "@/lib/band";
+import { inBand } from "@/lib/band";
 import EventLinks from "@/components/event-links";
 import PendingCheckins from "@/components/pending-checkins";
 import QrPanel from "@/components/qr-panel";
+import SubmitAttendance from "@/components/submit-attendance";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import CrewTargets from "@/components/crew-targets";
 import { getCurrentUser } from "@/lib/auth";
 import { crewColor, crewName } from "@/lib/crews";
 import { db } from "@/lib/db";
-import { fmt, hasStarted } from "@/lib/meetings";
+import { fmt } from "@/lib/meetings";
 import { can } from "@/lib/rbac";
 import { statusTone, statusWord, typeLabel } from "@/lib/training";
 import VerifyButtons from "../verify-buttons";
-import TrainingRoster, { type RosterMember } from "./training-roster";
 
 export const dynamic = "force-dynamic";
 
@@ -39,7 +39,6 @@ export default async function TrainingDetailPage({ params }: { params: Promise<{
   const inAudience = bandSession ? inBand(user) : t.crewId === null ? user.crewId !== null : t.crewId === user.crewId;
   if (!verifier && !isCreator && !(t.status === "VERIFIED" && inAudience)) notFound();
 
-  const started = hasStarted(t.heldAt);
   const bandLead = bandSession && can(user, "band:issue_instruments");
   const canRecord = (isCreator || verifier || bandLead) && t.status !== "REJECTED" && (t.status !== "VERIFIED" || verifier || bandSession);
 
@@ -48,35 +47,20 @@ export default async function TrainingDetailPage({ params }: { params: Promise<{
     select: { status: true },
   });
 
-  let roster: RosterMember[] = [];
-  if (canRecord && started) {
-    const members = await db.user.findMany({
-      where: { status: "ACTIVE", isDeveloper: false, crewId: t.crewId ?? { not: null }, ...(bandSession ? { titles: { hasSome: BAND_TITLES } } : {}) },
-      orderBy: [{ crewId: "asc" }, { fullName: "asc" }],
-      select: { id: true, fullName: true, username: true, crewId: true },
-    });
-    const recs = await db.attendanceRecord.findMany({
-      where: { trainingId: id, userId: { in: members.map((m) => m.id) } },
-      select: { userId: true, status: true },
-    });
-    const map = new Map(recs.map((r) => [r.userId, r.status]));
-    roster = members.map((m) => {
-      const status: RosterMember["status"] = map.get(m.id) === "PRESENT" ? "PRESENT" : "ABSENT";
-      return { ...m, status };
-    });
-  }
+  const subCrewId = t.crewId ?? 0;
+  const submission = canRecord
+    ? await db.crewAttendanceSubmission.findUnique({
+        where: { kind_eventId_crewId: { kind: "TRAINING", eventId: id, crewId: subCrewId } },
+        select: { submittedAt: true, submittedBy: { select: { fullName: true } } },
+      })
+    : null;
 
   const summary =
     isCreator || verifier
-      ? await db.attendanceRecord.groupBy({
-          by: ["crewId", "status"],
-          where: { trainingId: id },
-          _count: { _all: true },
-        })
+      ? await db.attendanceRecord.groupBy({ by: ["crewId", "status"], where: { trainingId: id }, _count: { _all: true } })
       : null;
   const crewsInSummary = [1, 2, 3, 4].filter((c) => t.crewId === null || t.crewId === c);
-  const count = (crew: number, s: string) =>
-    summary?.find((r) => r.crewId === crew && r.status === s)?._count._all ?? 0;
+  const count = (crew: number, s: string) => summary?.find((r) => r.crewId === crew && r.status === s)?._count._all ?? 0;
 
   return (
     <div className="space-y-4">
@@ -139,23 +123,18 @@ export default async function TrainingDetailPage({ params }: { params: Promise<{
 
       {canRecord && (
         <section className={card}>
-          <h2 className={h2}>Record attendance</h2>
-          {!started ? (
-            <p className="mt-3 text-sm text-warn">Attendance opens when the session starts ({fmt(t.heldAt)}).</p>
-          ) : (
-            <>
-              <p className="mb-5 mt-1 text-sm text-white/50">
-                {t.status === "VERIFIED"
-                  ? "This record is verified. Only DO Training can change it."
-                  : "You can edit this until DO Training verifies the record."}
-              </p>
-              <TrainingRoster
-                key={roster.map((m) => m.status[0]).join("")}
-                trainingId={id}
-                members={roster}
-              />
-            </>
-          )}
+          <h2 className={h2}>Submit attendance</h2>
+          <p className="mb-5 mt-1 text-sm text-white/50">
+            {t.status === "VERIFIED"
+              ? "This record is verified. Only DO Training can change it."
+              : "Confirm scans above (Pending verification), then submit this session to DO Training."}
+          </p>
+          <SubmitAttendance
+            path={`/api/training/${id}/submit-attendance`}
+            disabled={false}
+            submittedAt={submission?.submittedAt.toISOString() ?? null}
+            submittedBy={submission?.submittedBy.fullName ?? null}
+          />
         </section>
       )}
 
@@ -167,10 +146,7 @@ export default async function TrainingDetailPage({ params }: { params: Promise<{
               const present = count(c, "PRESENT");
               const absent = count(c, "ABSENT");
               return (
-                <div
-                  key={c}
-                  className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3 text-sm last:border-0 last:pb-0"
-                >
+                <div key={c} className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3 text-sm last:border-0 last:pb-0">
                   <span className="flex items-center gap-2">
                     <span className="h-2 w-2 rounded-full" style={{ backgroundColor: crewColor(c) }} />
                     {crewName(c)}

@@ -8,10 +8,9 @@ import CrewTargets from "@/components/crew-targets";
 import { getCurrentUser } from "@/lib/auth";
 import { crewColor, crewName } from "@/lib/crews";
 import { db } from "@/lib/db";
-import { LEADER_TITLES, opPhase, targetCrewIds, type OpPhase } from "@/lib/fieldops";
-import { fmt, hasStarted } from "@/lib/meetings";
+import { opPhase, targetCrewIds, type OpPhase } from "@/lib/fieldops";
+import { fmt } from "@/lib/meetings";
 import { can } from "@/lib/rbac";
-import FieldOpRoster, { type RosterMember } from "./fieldop-roster";
 
 export const dynamic = "force-dynamic";
 
@@ -38,62 +37,13 @@ export default async function FieldOpPage({ params }: { params: Promise<{ id: st
   const myCrew = user.crewId;
   if (!canManage && !(myCrew && targets.includes(myCrew))) notFound();
 
-  const now = new Date();
-  const started = hasStarted(op.startsAt, now);
-  const phase = opPhase(op.startsAt, op.endsAt, now);
-  const isLeader = can(user, "crew:record_attendance") && myCrew !== null;
-
   const myRecord = await db.attendanceRecord.findUnique({
     where: { userId_fieldOpId: { userId: user.id, fieldOpId: id } },
     select: { status: true },
   });
 
-  // Crews whose leaders are already marked present (they record for themselves)
-  const leaderRecs =
-    isLeader || canManage
-      ? await db.attendanceRecord.findMany({
-          where: { fieldOpId: id, status: "PRESENT", user: { titles: { hasSome: LEADER_TITLES } } },
-          select: { crewId: true },
-        })
-      : [];
-  const leaderPresent = new Set(leaderRecs.map((r) => r.crewId));
-
-  // Which crews this leader can record: their own, plus override crews with no leader present
-  const toRecord: { crewId: number; override: boolean }[] = [];
-  if (isLeader && started) {
-    if (myCrew !== null && targets.includes(myCrew)) toRecord.push({ crewId: myCrew, override: false });
-    if (myRecord?.status === "PRESENT") {
-      for (const c of targets) {
-        if (c !== myCrew && !leaderPresent.has(c)) toRecord.push({ crewId: c, override: true });
-      }
-    }
-  }
-
-  async function rosterFor(crewId: number): Promise<RosterMember[]> {
-    const members = await db.user.findMany({
-      where: { crewId, status: "ACTIVE", isDeveloper: false },
-      orderBy: { fullName: "asc" },
-      select: { id: true, fullName: true, username: true },
-    });
-    const recs = await db.attendanceRecord.findMany({
-      where: { fieldOpId: id, userId: { in: members.map((m) => m.id) } },
-      select: { userId: true, status: true },
-    });
-    const map = new Map(recs.map((r) => [r.userId, r.status]));
-    return members.map((m) => {
-      const status: RosterMember["status"] = map.get(m.id) === "PRESENT" ? "PRESENT" : "ABSENT";
-      return { ...m, status };
-    });
-  }
-  const rosters = await Promise.all(toRecord.map(async (t) => ({ ...t, members: await rosterFor(t.crewId) })));
-
-  // DO Operations summary
   const summary = canManage
-    ? await db.attendanceRecord.groupBy({
-        by: ["crewId", "status"],
-        where: { fieldOpId: id },
-        _count: { _all: true },
-      })
+    ? await db.attendanceRecord.groupBy({ by: ["crewId", "status"], where: { fieldOpId: id }, _count: { _all: true } })
     : null;
   const totals = canManage
     ? await db.user.groupBy({
@@ -102,11 +52,11 @@ export default async function FieldOpPage({ params }: { params: Promise<{ id: st
         _count: { _all: true },
       })
     : null;
-  const count = (crew: number, s: string) =>
-    summary?.find((r) => r.crewId === crew && r.status === s)?._count._all ?? 0;
+  const count = (crew: number, s: string) => summary?.find((r) => r.crewId === crew && r.status === s)?._count._all ?? 0;
   const total = (crew: number) => totals?.find((t) => t.crewId === crew)?._count._all ?? 0;
 
   const showMine = myCrew !== null && targets.includes(myCrew);
+  const phase = opPhase(op.startsAt, op.endsAt);
 
   return (
     <div className="space-y-4">
@@ -155,33 +105,6 @@ export default async function FieldOpPage({ params }: { params: Promise<{ id: st
           </p>
         </section>
       )}
-
-      {isLeader && !started && (
-        <section className={card}>
-          <h2 className={h2}>Record attendance</h2>
-          <p className="mt-3 text-sm text-warn">Attendance opens when the operation starts ({fmt(op.startsAt)}).</p>
-        </section>
-      )}
-
-      {rosters.map((r) => (
-        <section key={r.crewId} className={card}>
-          <h2 className={`${h2} flex items-center gap-3`}>
-            <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: crewColor(r.crewId) }} />
-            {r.override ? `Record for ${crewName(r.crewId)}` : `Record attendance · ${crewName(r.crewId)}`}
-          </h2>
-          <p className="mb-5 mt-1 text-sm text-white/50">
-            {r.override
-              ? "No leader of this crew is marked present, so you can record for them. Their leader can overwrite this later."
-              : "Mark who attended. Present members earn 15 points."}
-          </p>
-          <FieldOpRoster
-            key={`${r.crewId}-${r.members.map((m) => m.status[0]).join("")}`}
-            fieldOpId={id}
-            crewId={r.crewId}
-            members={r.members}
-          />
-        </section>
-      ))}
 
       {summary && (
         <section className={card}>

@@ -2,6 +2,9 @@ import type { EventType } from "@prisma/client";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import CheckinReview from "@/components/checkin-review";
+import CompiledAttendance from "@/components/compiled-attendance";
+import { compiledFieldOps, compiledMeetings, compiledTrainings } from "@/lib/attendance-compiled";
+import { remindUnsubmittedCrews } from "@/lib/attendance-reminders";
 import { getCurrentUser } from "@/lib/auth";
 import { crewName } from "@/lib/crews";
 import { db } from "@/lib/db";
@@ -34,6 +37,14 @@ export default async function ApproveAttendancePage() {
   if (can(user, "training:verify")) kinds.push("TRAINING");
   if (kinds.length === 0) redirect("/dashboard");
 
+  remindUnsubmittedCrews();
+
+  const [compiledEvents, compiledOps, compiledTrainingList] = await Promise.all([
+    can(user, "meeting:manage") ? compiledMeetings() : Promise.resolve([]),
+    can(user, "fieldop:manage") ? compiledFieldOps() : Promise.resolve([]),
+    can(user, "training:verify") ? compiledTrainings() : Promise.resolve([]),
+  ]);
+
   const pending = await db.checkIn.findMany({
     where: { status: "PENDING", kind: { in: kinds } },
     orderBy: { scannedAt: "asc" },
@@ -63,6 +74,10 @@ export default async function ApproveAttendancePage() {
           people who were really there. Approving marks them present and tells them.
         </p>
       </div>
+
+      <CompiledAttendance events={compiledEvents} />
+      <CompiledAttendance events={compiledOps} />
+      <CompiledAttendance events={compiledTrainingList} />
 
       {list.length === 0 ? (
         <div className="rounded-2xl border border-white/10 bg-card p-6 text-sm text-white/50">

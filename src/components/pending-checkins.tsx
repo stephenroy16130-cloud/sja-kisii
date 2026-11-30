@@ -7,7 +7,7 @@ import { can } from "@/lib/rbac";
 import CheckinReview from "./checkin-review";
 import SubmitAttendance from "./submit-attendance";
 
-const SUBMIT_PATH: Partial<Record<QrKind, string>> = { meeting: "submit-attendance" };
+const SUBMIT_PATH: Partial<Record<QrKind, string>> = { meeting: "submit-attendance", fieldop: "submit-attendance" };
 
 // Scans waiting for a leader to confirm. Each leader sees only the people they may verify.
 export default async function PendingCheckins({ kind, id }: { kind: QrKind; id: string }) {
