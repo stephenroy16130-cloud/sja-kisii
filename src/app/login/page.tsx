@@ -1,9 +1,9 @@
 "use client";
 
-import { browserSupportsWebAuthn, startAuthentication } from "@simplewebauthn/browser";
+import { browserSupportsWebAuthn, browserSupportsWebAuthnAutofill, startAuthentication } from "@simplewebauthn/browser";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import AuthShell from "@/components/auth-shell";
 import PasswordInput from "@/components/password-input";
 import { api } from "@/lib/client";
@@ -20,9 +20,55 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [bio, setBio] = useState(false);
+  const autofillStarted = useRef(false);
+
+  async function afterSignIn(r: { hasCompletedOnboarding?: boolean; has_completed_onboarding?: boolean }) {
+    if (r.hasCompletedOnboarding === true || r.has_completed_onboarding === true) {
+      try { localStorage.setItem("has_completed_onboarding", "true"); } catch {}
+    } else {
+      try { localStorage.removeItem("has_completed_onboarding"); } catch {}
+    }
+    router.push(nextUrl());
+    router.refresh();
+  }
+
+  async function biometric(conditional: boolean) {
+    if (!conditional) {
+      setError("");
+      setBusy(true);
+    }
+    try {
+      const options = await api("/api/passkeys/login/options", "POST");
+      const response = await startAuthentication({
+        optionsJSON: options,
+        useBrowserAutofill: conditional,
+      });
+      const r = await api("/api/passkeys/login/verify", "POST", { response });
+      await afterSignIn(r);
+    } catch (err) {
+      const n = (err as { name?: string }).name;
+      // A cancelled or empty conditional prompt is silent — only the explicit button shows an error
+      if (conditional) return;
+      setError(
+        n === "NotAllowedError"
+          ? "Cancelled, or no saved sign-in was found on this device. Use your password, then add this device in My profile."
+          : err instanceof Error
+            ? err.message
+            : "Something went wrong"
+      );
+      setBusy(false);
+    }
+  }
 
   useEffect(() => {
     setBio(browserSupportsWebAuthn());
+    (async () => {
+      if (autofillStarted.current) return;
+      if (!(await browserSupportsWebAuthnAutofill())) return;
+      autofillStarted.current = true;
+      void biometric(true); // waits quietly; resolves the moment the person taps the OS prompt
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -32,42 +78,9 @@ export default function LoginPage() {
     const f = new FormData(e.currentTarget);
     try {
       const r = await api("/api/auth/login", "POST", { identifier: f.get("identifier"), password: f.get("password") });
-      if (r.hasCompletedOnboarding === true || r.has_completed_onboarding === true) {
-        try { localStorage.setItem("has_completed_onboarding", "true"); } catch {}
-      } else {
-        try { localStorage.removeItem("has_completed_onboarding"); } catch {}
-      }
-      router.push(nextUrl());
-      router.refresh();
+      await afterSignIn(r);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
-      setBusy(false);
-    }
-  }
-
-  async function biometric() {
-    setError("");
-    setBusy(true);
-    try {
-      const options = await api("/api/passkeys/login/options", "POST");
-      const response = await startAuthentication({ optionsJSON: options });
-      const r = await api("/api/passkeys/login/verify", "POST", { response });
-      if (r.hasCompletedOnboarding === true || r.has_completed_onboarding === true) {
-        try { localStorage.setItem("has_completed_onboarding", "true"); } catch {}
-      } else {
-        try { localStorage.removeItem("has_completed_onboarding"); } catch {}
-      }
-      router.push(nextUrl());
-      router.refresh();
-    } catch (err) {
-      const n = (err as { name?: string }).name;
-      setError(
-        n === "NotAllowedError"
-          ? "Cancelled, or no saved sign-in was found on this device. Use your password, then add this device in My profile."
-          : err instanceof Error
-            ? err.message
-            : "Something went wrong"
-      );
       setBusy(false);
     }
   }
@@ -81,7 +94,7 @@ export default function LoginPage() {
         </div>
         <div>
           <label className={labelCls}>Password</label>
-          <PasswordInput name="password" autoComplete="current-password" />
+          <PasswordInput name="password" autoComplete="current-password webauthn" />
         </div>
         {error && <p className="text-sm text-red-400">{error}</p>}
         <button disabled={busy} className={btnCls}>
@@ -99,7 +112,7 @@ export default function LoginPage() {
           <button
             type="button"
             disabled={busy}
-            onClick={biometric}
+            onClick={() => void biometric(false)}
             className="flex w-full items-center justify-center gap-3 rounded-full border border-white/30 px-5 py-3.5 text-sm text-white transition hover:bg-white hover:text-black disabled:opacity-50"
           >
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
