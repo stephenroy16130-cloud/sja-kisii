@@ -68,6 +68,7 @@ export default async function FieldOpsPage() {
   if (!user) redirect("/login");
 
   const canManage = can(user, "fieldop:manage");
+  const canCreate = can(user, "fieldop:create");
   const mine: Prisma.FieldOpWhereInput = canManage
     ? {}
     : { OR: [{ allCrews: true }, ...(user.crewId ? [{ crews: { some: { id: user.crewId } } }] : [])] };
@@ -93,7 +94,7 @@ export default async function FieldOpsPage() {
         <p className="mt-1 text-sm text-white/50">Service in the field. Every attendance earns 15 points.</p>
       </div>
 
-      {canManage && (
+      {canCreate && (
         <section>
           <h2 className="mb-4 text-xl font-light">Create an operation</h2>
           <CreateFieldOpForm />

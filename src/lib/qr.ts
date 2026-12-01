@@ -105,7 +105,7 @@ export async function updateQr(
 // practice) controls the code, its times and its location
 export function canManageQr(u: AuthUser, e: QrEvent) {
   if (e.kind === "meeting") return can(u, "meeting:manage");
-  if (e.kind === "fieldop") return can(u, "fieldop:manage");
+  if (e.kind === "fieldop") return can(u, "fieldop:manage") || e.createdById === u.id;
   return can(u, "training:verify") || e.createdById === u.id || (e.bandOnly && can(u, "band:issue_instruments"));
 }
 // Sergeants and Corporals of an eligible crew can download, print and verify their own crew

@@ -23,7 +23,7 @@ const schema = z
   });
 
 export const POST = route(async (req: Request) => {
-  const actor = await requirePermission("fieldop:manage");
+  const actor = await requirePermission("fieldop:create");
   const data = schema.parse(await req.json());
   const crewIds = [...new Set(data.crewIds)];
 

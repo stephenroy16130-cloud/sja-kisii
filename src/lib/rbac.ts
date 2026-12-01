@@ -14,6 +14,7 @@ export type Permission =
   | "crew:create_announcement"
   | "meeting:manage"
   | "fieldop:manage"
+  | "fieldop:create"
   | "training:create_first_aid"
   | "training:create_drill"
   | "training:verify"
@@ -38,7 +39,7 @@ export const TITLE_PERMISSIONS: Record<Title, Permission[]> = {
   DSM: ["training:create_drill", "content:create"],
   BAND_LEAD: ["band:issue_instruments", "content:create"],
   BAND_MEMBER: [],
-  DO_OPERATIONS: ["fieldop:manage", "content:create"],
+  DO_OPERATIONS: ["fieldop:manage", "fieldop:create", "content:create"],
   DO_TRAINING: ["training:verify", "band:oversee", "content:create"],
   DO_ADMIN: [
     "user:approve_registration",
@@ -46,6 +47,7 @@ export const TITLE_PERMISSIONS: Record<Title, Permission[]> = {
     "user:manage_titles",
     "user:provision",
     "meeting:manage",
+    "fieldop:create",
     "crew:approve_membership_change",
     "content:create",
     "content:moderate",
