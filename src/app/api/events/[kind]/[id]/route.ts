@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { EVENT_PATH, eventAudiences, trainingLockReason } from "@/lib/event-edit";
 import { HttpError, route } from "@/lib/http";
 import { fmt } from "@/lib/meetings";
-import { notifyAudience, notifyLeaders } from "@/lib/push";
+import { notifyAudience, notifyDOOpsIfActingAdmin, notifyLeaders } from "@/lib/push";
 import { canManageQr, EVENT_TYPE, loadEvent, QR_KINDS, type QrKind } from "@/lib/qr";
 import { hasField } from "@/lib/schema-info";
 
@@ -68,6 +68,7 @@ export const PUT = route(async (req: Request, ctx: { params: Promise<{ kind: str
   else await db.training.update({ where: { id: e.id }, data: data as Prisma.TrainingUpdateInput });
 
   await audit(actor.id, "EVENT_EDITED", kind, e.id, { title: d.title });
+  after(() => notifyDOOpsIfActingAdmin(actor, kind, `Edited: ${d.title}`, EVENT_PATH[kind] + e.id));
 
   const upcoming = start > new Date();
   const nowLeaders = kind === "meeting" ? (d.leadersOnly ?? e.leadersOnly) : false;
@@ -130,6 +131,7 @@ export const DELETE = route(async (_req: Request, ctx: { params: Promise<{ kind:
   }
 
   await audit(actor.id, result === "deleted" ? "EVENT_DELETED" : "EVENT_ARCHIVED", kind, e.id, { title: e.title });
+  after(() => notifyDOOpsIfActingAdmin(actor, kind, `${result === "deleted" ? "Deleted" : "Archived"}: ${e.title}`, "/dashboard/fieldops/" + e.id));
 
   if (e.startsAt > new Date()) {
     const payload = { title: "Cancelled: " + e.title, body: "This was removed by the organiser.", url: "/dashboard", tag: "event-" + e.id };

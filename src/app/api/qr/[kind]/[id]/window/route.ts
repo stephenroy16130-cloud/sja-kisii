@@ -1,6 +1,8 @@
+import { after } from "next/server";
 import { z } from "zod";
 import { audit, requireUser } from "@/lib/auth";
 import { HttpError, route } from "@/lib/http";
+import { notifyDOOpsIfActingAdmin } from "@/lib/push";
 import { canManageQr, loadEvent, QR_KINDS, updateQr } from "@/lib/qr";
 
 const schema = z
@@ -30,5 +32,6 @@ export const PUT = route(async (req: Request, ctx: { params: Promise<{ kind: str
     qrExpiresAt: d.expiresAt ? new Date(d.expiresAt) : null,
   });
   await audit(actor.id, "QR_WINDOW_SET", "QrCode", e.id, { kind, activatesAt: d.activatesAt, expiresAt: d.expiresAt });
+  after(() => notifyDOOpsIfActingAdmin(actor, kind, `Changed the QR window for: ${e.title}`, `/dashboard/fieldops/${e.id}`));
   return Response.json({ ok: true });
 });

@@ -1,7 +1,9 @@
+import { after } from "next/server";
 import { z } from "zod";
 import { audit, requireUser } from "@/lib/auth";
 import { GEO_MAX_RADIUS, GEO_MIN_RADIUS } from "@/lib/geo";
 import { HttpError, route } from "@/lib/http";
+import { notifyDOOpsIfActingAdmin } from "@/lib/push";
 import { canManageQr, loadEvent, QR_KINDS, updateQr } from "@/lib/qr";
 
 const schema = z.object({
@@ -27,5 +29,6 @@ export const PUT = route(async (req: Request, ctx: { params: Promise<{ kind: str
 
   await updateQr(kind, e.id, geo ? { geoLat: geo.lat, geoLng: geo.lng, geoRadius: geo.radius } : { geoLat: null, geoLng: null, geoRadius: null });
   await audit(actor.id, geo ? "QR_GEOFENCE_SET" : "QR_GEOFENCE_CLEARED", "QrCode", e.id, { kind, radius: geo?.radius ?? null });
+  after(() => notifyDOOpsIfActingAdmin(actor, kind, `${geo ? "Set" : "Cleared"} the geofence for: ${e.title}`, `/dashboard/fieldops/${e.id}`));
   return Response.json({ ok: true });
 });

@@ -1,7 +1,9 @@
+import { after } from "next/server";
 import { z } from "zod";
 import { audit, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { HttpError, route } from "@/lib/http";
+import { notifyDOOpsIfActingAdmin } from "@/lib/push";
 import { canManageQr, EVENT_TYPE, loadEvent, QR_KINDS } from "@/lib/qr";
 
 export const DELETE = route(
@@ -18,6 +20,7 @@ export const DELETE = route(
 
     await db.eventLink.delete({ where: { id: link.id } });
     await audit(actor.id, "EVENT_LINK_REMOVED", "EventLink", link.id, { kind, event: e.title });
+    after(() => notifyDOOpsIfActingAdmin(actor, kind, `Removed a link from: ${e.title}`, `/dashboard/fieldops/${e.id}`));
     return Response.json({ id: link.id });
   }
 );

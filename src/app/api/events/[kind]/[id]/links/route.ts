@@ -1,8 +1,10 @@
+import { after } from "next/server";
 import { z } from "zod";
 import { audit, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { LINK_ERROR, parseGoogleLink } from "@/lib/google-links";
 import { HttpError, route } from "@/lib/http";
+import { notifyDOOpsIfActingAdmin } from "@/lib/push";
 import { canManageQr, EVENT_TYPE, loadEvent, QR_KINDS } from "@/lib/qr";
 
 const schema = z.object({
@@ -31,5 +33,6 @@ export const POST = route(async (req: Request, ctx: { params: Promise<{ kind: st
     select: { id: true },
   });
   await audit(actor.id, "EVENT_LINK_ADDED", "EventLink", link.id, { kind, event: e.title });
+  after(() => notifyDOOpsIfActingAdmin(actor, kind, `Added a link to: ${e.title}`, `/dashboard/fieldops/${e.id}`));
   return Response.json(link, { status: 201 });
 });

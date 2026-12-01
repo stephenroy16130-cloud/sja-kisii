@@ -1,6 +1,6 @@
 import { after } from "next/server";
 import { fmt } from "@/lib/meetings";
-import { notifyAudience } from "@/lib/push";
+import { notifyAudience, notifyDOOpsIfActingAdmin } from "@/lib/push";
 import { z } from "zod";
 import { audit, requirePermission } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -54,6 +54,7 @@ export const POST = route(async (req: Request) => {
     };
     if (data.allCrews) await notifyAudience("GENERAL", null, payload, actor.id);
     else for (const c of crewIds) await notifyAudience("CREW", c, payload, actor.id);
+    await notifyDOOpsIfActingAdmin(actor, "fieldop", `Created: ${op.title}`, "/dashboard/fieldops/" + op.id);
   });
   return Response.json(op, { status: 201 });
 });
