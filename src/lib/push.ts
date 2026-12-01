@@ -224,3 +224,26 @@ export async function notifyMany(userIds: string[], payload: PushPayload) {
     console.error("push failed", e);
   }
 }
+
+// DO Operations is told whenever DO Admin acts on a field op using DO Operations' own authority.
+// A no-op for any other kind of event, and for DO Operations acting on their own field ops.
+export async function notifyDOOpsIfActingAdmin(
+  actor: { id: string; titles: string[]; isSuperintendent: boolean },
+  kind: string,
+  body: string,
+  url: string
+) {
+  if (kind !== "fieldop") return;
+  if (actor.titles.includes("DO_OPERATIONS")) return;
+  if (!actor.titles.includes("DO_ADMIN")) return;
+  try {
+    const { db } = await import("./db");
+    const ops = await db.user.findMany({
+      where: { status: "ACTIVE", isDeveloper: false, titles: { has: "DO_OPERATIONS" } },
+      select: { id: true },
+    });
+    await notifyUsers(ops.map((o) => o.id), { title: "DO Admin acted on a field op", body, url, tag: "do-admin-fieldop" });
+  } catch (e) {
+    console.error("push failed", e);
+  }
+}

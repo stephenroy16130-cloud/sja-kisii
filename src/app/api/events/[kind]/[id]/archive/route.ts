@@ -1,8 +1,10 @@
 import { z } from "zod";
+import { after } from "next/server";
 import { audit, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { opPhase } from "@/lib/fieldops";
 import { HttpError, route } from "@/lib/http";
+import { notifyDOOpsIfActingAdmin } from "@/lib/push";
 import { can } from "@/lib/rbac";
 
 export const POST = route(async (req: Request, ctx: { params: Promise<{ kind: string; id: string }> }) => {
@@ -37,5 +39,13 @@ export const POST = route(async (req: Request, ctx: { params: Promise<{ kind: st
   }
 
   await audit(actor.id, archived ? "EVENT_ARCHIVED" : "EVENT_RESTORED", kind, p.id, { title });
+  after(() =>
+    notifyDOOpsIfActingAdmin(
+      actor,
+      kind,
+      `${archived ? "Archived" : "Restored"}: ${title}`,
+      "/dashboard/fieldops/" + p.id
+    )
+  );
   return Response.json({ id: p.id, archived });
 });

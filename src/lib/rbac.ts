@@ -48,6 +48,7 @@ export const TITLE_PERMISSIONS: Record<Title, Permission[]> = {
     "user:provision",
     "meeting:manage",
     "fieldop:create",
+    "fieldop:manage",
     "crew:approve_membership_change",
     "content:create",
     "content:moderate",
