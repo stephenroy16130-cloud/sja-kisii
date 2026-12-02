@@ -7,7 +7,7 @@ export default function TrophyCase({
 }: {
   wins: number;
   history: { weekLabel: string; points: number }[];
-  week: { points: number; rank: number | null; perfect: boolean };
+  week: { points: number; rank: number | null; perfect: boolean; tiedWith: number };
 }) {
   return (
     <section className="rounded-3xl border border-white/10 bg-card p-6 md:p-8">
@@ -33,7 +33,9 @@ export default function TrophyCase({
             {week.points} <span className="text-sm text-white/40">pts</span>
           </p>
           <p className="mt-1 text-xs text-white/50">
-            {week.rank ? `Rank #${week.rank} on the board` : "Not on the board yet"}
+            {week.rank
+              ? `Rank #${week.rank}${week.tiedWith > 0 ? ` (tied with ${week.tiedWith} other${week.tiedWith > 1 ? "s" : ""})` : ""} on the board`
+              : "Not on the board yet"}
             {week.perfect && <span className="ml-2 text-ok">Perfect week bonus</span>}
           </p>
         </div>

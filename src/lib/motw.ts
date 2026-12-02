@@ -1,4 +1,4 @@
-import type { AttendanceStatus, EventType } from "@prisma/client";
+import type { AttendanceStatus, EventType, Prisma } from "@prisma/client";
 import { db } from "./db";
 import { BAND_POINTS } from "./points";
 import { displayName, socialPhoto } from "./profile";
@@ -18,12 +18,12 @@ export type Standing = {
   optional: number; // Field Ops + Training attended
   band: number; // band practice points: only used as the last tie-break
   perfect: boolean;
-  joinedAt: number;
 };
 
 type Rec = { type: EventType; status: AttendanceStatus };
 
-// Standings for one week, sorted: points, then optional activities, then earliest member
+// Standings for one week, sorted: points, then optional activities, then band points.
+// No further tiebreak — members equal on all three are a genuine tie.
 export async function computeStandings(start: Date, end: Date): Promise<Standing[]> {
   const range = { gte: start, lt: end };
   const records = await db.attendanceRecord.findMany({
@@ -58,7 +58,7 @@ export async function computeStandings(start: Date, end: Date): Promise<Standing
     mine.set(key, { type: r.eventType, status: r.status });
   }
 
-  // Band practice points never add to the weekly score. They only break a tie after every other rule.
+  // Band practice points never add to the weekly score. They only break a tie.
   const bandRows = await db.attendanceRecord.groupBy({
     by: ["userId"],
     where: { eventType: "TRAINING", status: "PRESENT", training: { type: "BAND", status: "VERIFIED", heldAt: range } },
@@ -68,7 +68,7 @@ export async function computeStandings(start: Date, end: Date): Promise<Standing
 
   const users = await db.user.findMany({
     where: { id: { in: [...byUser.keys()] }, status: "ACTIVE", isDeveloper: false },
-    select: { id: true, fullName: true, preferredName: true, socialPhotoAt: true, crewId: true, createdAt: true },
+    select: { id: true, fullName: true, preferredName: true, socialPhotoAt: true, crewId: true },
   });
 
   const out: Standing[] = [];
@@ -99,12 +99,38 @@ export async function computeStandings(start: Date, end: Date): Promise<Standing
 
     out.push({
       userId: u.id, fullName: u.fullName, name: displayName(u), photo: socialPhoto(u), crewId: u.crewId,
-      points, optional, perfect, band: bandPts.get(u.id) ?? 0, joinedAt: u.createdAt.getTime(),
+      points, optional, perfect, band: bandPts.get(u.id) ?? 0,
     });
   }
 
-  out.sort((a, b) => b.points - a.points || b.optional - a.optional || b.band - a.band || a.joinedAt - b.joinedAt);
+  out.sort((a, b) => b.points - a.points || b.optional - a.optional || b.band - a.band);
   return out;
+}
+
+// Everyone tied at the very top of the week: equal on points, optional activities and band points.
+// This is now the full set of Members of the Week for that week, not just the first one listed.
+export function topGroup(standings: Standing[]): Standing[] {
+  if (standings.length === 0) return [];
+  const top = standings[0];
+  return standings.filter((s) => s.points === top.points && s.optional === top.optional && s.band === top.band);
+}
+
+// Fair ranking: everyone tied shares the same rank number, and the next rank accounts for the group size.
+export function rankOf(standings: Standing[], userId: string): { rank: number; tiedWith: number } | null {
+  const mine = standings.find((s) => s.userId === userId);
+  if (!mine) return null;
+  let better = 0;
+  let tiedCount = 0;
+  for (const s of standings) {
+    const ahead =
+      s.points > mine.points ||
+      (s.points === mine.points && s.optional > mine.optional) ||
+      (s.points === mine.points && s.optional === mine.optional && s.band > mine.band);
+    const equal = s.points === mine.points && s.optional === mine.optional && s.band === mine.band;
+    if (ahead) better++;
+    else if (equal) tiedCount++;
+  }
+  return { rank: better + 1, tiedWith: tiedCount - 1 };
 }
 
 // Crowns every finished week that has no result yet. Safe to call often (one cheap query when up to date).
@@ -131,17 +157,21 @@ export async function finalizeCompletedWeeks() {
 
   for (let ws = from; ws.getTime() <= lastFinal.getTime(); ws = new Date(ws.getTime() + WEEK_MS)) {
     const standings = await computeStandings(ws, weekEndOf(ws));
-    const top = standings[0];
+    const winners = topGroup(standings);
     await db.weeklyResult.upsert({
       where: { weekStart: ws },
       update: {},
       create: {
         weekStart: ws,
         weekEnd: weekEndOf(ws),
-        winnerId: top?.userId ?? null,
-        points: top?.points ?? 0,
-        optionalCount: top?.optional ?? 0,
-        perfectWeek: top?.perfect ?? false,
+        winnerId: winners[0]?.userId ?? null, // kept only so very old reports reading this field still work
+        winnerIds: winners.map((w) => w.userId),
+        winners: winners.map((w) => ({
+          userId: w.userId, name: w.name, photo: w.photo, crewId: w.crewId, points: w.points,
+        })) as unknown as Prisma.InputJsonValue,
+        points: winners[0]?.points ?? 0,
+        optionalCount: winners[0]?.optional ?? 0,
+        perfectWeek: winners.some((w) => w.perfect),
         topFive: standings.slice(0, 5).map((s) => ({
           userId: s.userId, name: s.fullName, points: s.points, optional: s.optional, perfect: s.perfect,
         })),
@@ -149,6 +179,8 @@ export async function finalizeCompletedWeeks() {
     });
   }
 }
+
+type StoredWinner = { userId: string; name: string; photo: string | null; crewId: number | null; points: number };
 
 // Everything the dashboard needs for Hall of Fame and the Trophy Case
 export async function loadMotw(userId: string) {
@@ -160,16 +192,16 @@ export async function loadMotw(userId: string) {
 
   const { start, end } = currentWeek();
   try {
-    const [standings, lastResult, winCounts, myHistory] = await Promise.all([
+    const [standings, lastResult, allResults, myHistory] = await Promise.all([
       computeStandings(start, end),
       db.weeklyResult.findFirst({
-        where: { winnerId: { not: null } },
+        where: { winnerIds: { isEmpty: false } },
         orderBy: { weekStart: "desc" },
-        include: { winner: { select: { id: true, fullName: true, preferredName: true, socialPhotoAt: true, crewId: true } } },
+        select: { weekStart: true, winners: true },
       }),
-      db.weeklyResult.groupBy({ by: ["winnerId"], where: { winnerId: { not: null } }, _count: { _all: true } }),
+      db.weeklyResult.findMany({ where: { winnerIds: { isEmpty: false } }, select: { winnerIds: true } }),
       db.weeklyResult.findMany({
-        where: { winnerId: userId },
+        where: { winnerIds: { has: userId } },
         orderBy: { weekStart: "desc" },
         take: 5,
         select: { weekStart: true, points: true },
@@ -177,34 +209,36 @@ export async function loadMotw(userId: string) {
     ]);
 
     const wins = new Map<string, number>();
-    for (const w of winCounts) if (w.winnerId) wins.set(w.winnerId, w._count._all);
+    for (const r of allResults) for (const id of r.winnerIds) wins.set(id, (wins.get(id) ?? 0) + 1);
 
-    const mineIdx = standings.findIndex((s) => s.userId === userId);
+    const group = topGroup(standings);
+    const groupIds = new Set(group.map((g) => g.userId));
+    const leaders = standings.slice(0, Math.max(3, group.length)).map((s) => ({
+      userId: s.userId, name: s.name, photo: s.photo, crewId: s.crewId, points: s.points,
+      wins: wins.get(s.userId) ?? 0, tied: groupIds.has(s.userId),
+    }));
+
+    const lastWinnersRaw = Array.isArray(lastResult?.winners) ? (lastResult.winners as unknown as StoredWinner[]) : [];
+    const lastWinners = lastWinnersRaw
+      .filter((w) => w && typeof w.userId === "string")
+      .map((w) => ({ userId: w.userId, name: w.name, photo: w.photo, crewId: w.crewId, points: w.points, wins: wins.get(w.userId) ?? 0 }));
+
+    const myRank = rankOf(standings, userId);
+    const mine = standings.find((s) => s.userId === userId);
 
     return {
       hall: {
         weekLabel: weekLabel(start),
-        leaders: standings.slice(0, 3).map((s) => ({
-          userId: s.userId, name: s.name, photo: s.photo, crewId: s.crewId, points: s.points, wins: wins.get(s.userId) ?? 0,
-        })),
-        last: lastResult?.winner
-          ? {
-              userId: lastResult.winner.id,
-              name: displayName(lastResult.winner),
-              photo: socialPhoto(lastResult.winner),
-              crewId: lastResult.winner.crewId,
-              points: lastResult.points,
-              wins: wins.get(lastResult.winner.id) ?? 0,
-              weekLabel: weekLabel(lastResult.weekStart),
-            }
-          : null,
+        leaders,
+        last: lastResult ? { weekLabel: weekLabel(lastResult.weekStart), winners: lastWinners } : null,
       },
       myWins: wins.get(userId) ?? 0,
       myHistory: myHistory.map((h) => ({ weekLabel: weekLabel(h.weekStart), points: h.points })),
       myWeek: {
-        points: mineIdx >= 0 ? standings[mineIdx].points : 0,
-        rank: mineIdx >= 0 ? mineIdx + 1 : null,
-        perfect: mineIdx >= 0 ? standings[mineIdx].perfect : false,
+        points: mine?.points ?? 0,
+        rank: myRank?.rank ?? null,
+        tiedWith: myRank?.tiedWith ?? 0,
+        perfect: mine?.perfect ?? false,
       },
     };
   } catch (err) {
@@ -213,7 +247,7 @@ export async function loadMotw(userId: string) {
       hall: { weekLabel: weekLabel(start), leaders: [], last: null },
       myWins: 0,
       myHistory: [],
-      myWeek: { points: 0, rank: null, perfect: false },
+      myWeek: { points: 0, rank: null, tiedWith: 0, perfect: false },
     };
   }
 }

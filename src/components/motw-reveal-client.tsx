@@ -3,17 +3,11 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type KeyboardEvent } from "react";
 import Avatar from "@/components/avatar";
+import { crewColor, crewName } from "@/lib/crews";
 import { api } from "@/lib/client";
 
+type Winner = { userId: string; name: string; photo: string | null; crewId: number | null; points: number };
 type Phase = "suspense" | "flipping" | "revealed";
-type Props = {
-  resultId: string;
-  name: string;
-  photo: string | null;
-  crew: string;
-  color: string;
-  week: string;
-};
 
 const SIZE = { width: "min(78vw, 18rem)", height: "min(112vw, 26rem)" };
 
@@ -45,11 +39,24 @@ async function confettiBurst() {
   }
 }
 
-export default function MotwRevealClient({ resultId, name, photo, crew, color, week }: Props) {
+export default function MotwRevealClient({
+  resultId,
+  week,
+  winners,
+  meId,
+}: {
+  resultId: string;
+  week: string;
+  winners: Winner[];
+  meId: string;
+}) {
   const router = useRouter();
   const [open, setOpen] = useState(true);
   const [phase, setPhase] = useState<Phase>("suspense");
   const [busy, setBusy] = useState(false);
+
+  const solo = winners.length === 1;
+  const iAmWinner = winners.some((w) => w.userId === meId);
 
   useEffect(() => {
     document.body.style.overflow = "hidden";
@@ -98,21 +105,39 @@ export default function MotwRevealClient({ resultId, name, photo, crew, color, w
   if (!open) return null;
   const flipped = phase !== "suspense";
 
+  const headline =
+    phase === "revealed"
+      ? solo
+        ? iAmWinner
+          ? "Congratulations!"
+          : "Member of the Week"
+        : "This week's Members of the Week"
+      : "The Member of the Week is...";
+
+  const sub =
+    phase === "suspense"
+      ? "Tap to reveal!"
+      : phase === "revealed"
+        ? solo
+          ? iAmWinner
+            ? "You are the Member of the Week."
+            : `${winners[0].name} is the Member of the Week.`
+          : iAmWinner
+            ? "You tied for the title this week — congratulations!"
+            : "Several members tied for the title this week."
+        : "";
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Member of the Week reveal"
-      className="fixed inset-0 z-[60] flex flex-col items-center justify-center bg-black px-6"
+      className="fixed inset-0 z-[60] flex flex-col items-center justify-center overflow-y-auto bg-black px-6 py-10"
     >
       <div className="mb-8 text-center">
         <p className="text-[11px] uppercase tracking-[0.3em] text-gold">Week of {week}</p>
-        <h2 className="mt-3 text-2xl font-light md:text-3xl">
-          {phase === "revealed" ? "Congratulations!" : "The Member of the Week is..."}
-        </h2>
-        <p className="font-copy mt-2 h-5 text-sm italic text-white/60">
-          {phase === "suspense" ? "Tap to reveal!" : phase === "revealed" ? "You are the Member of the Week." : ""}
-        </p>
+        <h2 className="mt-3 text-2xl font-light md:text-3xl">{headline}</h2>
+        <p className="font-copy mt-2 min-h-5 text-sm italic text-white/60">{sub}</p>
       </div>
 
       <div className={phase === "suspense" ? "reveal-float" : ""}>
@@ -137,23 +162,47 @@ export default function MotwRevealClient({ resultId, name, photo, crew, color, w
               <p className="mt-6 text-[10px] uppercase tracking-[0.3em] text-white/40">Kisii University</p>
             </div>
 
-            {/* Back: the winner */}
-            <div className="reveal-face reveal-back flex flex-col items-center justify-center rounded-3xl border-2 border-gold bg-card px-5 text-center">
-              <div className="rounded-full p-1" style={{ border: `3px solid ${color}` }}>
-                <Avatar name={name} src={photo} size={112} />
+            {/* Back: solo winner, exactly as before */}
+            {solo ? (
+              <div className="reveal-face reveal-back flex flex-col items-center justify-center rounded-3xl border-2 border-gold bg-card px-5 text-center">
+                <div className="rounded-full p-1" style={{ border: `3px solid ${crewColor(winners[0].crewId)}` }}>
+                  <Avatar name={winners[0].name} src={winners[0].photo} size={112} />
+                </div>
+                <p className="mt-5 text-2xl uppercase leading-tight tracking-wide">{winners[0].name}</p>
+                {winners[0].crewId && (
+                  <p className="mt-3 flex items-center gap-2 text-sm text-white/70">
+                    <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: crewColor(winners[0].crewId) }} />
+                    {crewName(winners[0].crewId)}
+                  </p>
+                )}
+                <div className="mt-6 flex items-center gap-2 text-gold">
+                  <Trophy size={20} />
+                  <span className="text-[11px] uppercase tracking-[0.25em]">Member of the Week</span>
+                </div>
               </div>
-              <p className="mt-5 text-2xl uppercase leading-tight tracking-wide">{name}</p>
-              {crew && (
-                <p className="mt-3 flex items-center gap-2 text-sm text-white/70">
-                  <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: color }} />
-                  {crew}
-                </p>
-              )}
-              <div className="mt-6 flex items-center gap-2 text-gold">
-                <Trophy size={20} />
-                <span className="text-[11px] uppercase tracking-[0.25em]">Member of the Week</span>
+            ) : (
+              /* Back: a tie — everyone's photo and name together, same style as a social profile */
+              <div className="reveal-face reveal-back flex flex-col items-center overflow-y-auto rounded-3xl border-2 border-gold bg-card p-6 text-center">
+                <div className="flex items-center gap-2 text-gold">
+                  <Trophy size={26} />
+                  <span className="text-xs uppercase tracking-[0.25em]">Tied at the top</span>
+                </div>
+                <div className="mt-5 grid w-full grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-3">
+                  {winners.map((w) => (
+                    <div key={w.userId} className="flex flex-col items-center gap-1.5">
+                      <div className="rounded-full p-1" style={{ border: `3px solid ${crewColor(w.crewId)}` }}>
+                        <Avatar name={w.name} src={w.photo} size={56} />
+                      </div>
+                      <p className="text-xs uppercase leading-tight tracking-wide">
+                        {w.name}
+                        {w.userId === meId && <span className="ml-1 text-gold">· You</span>}
+                      </p>
+                      {w.crewId && <p className="text-[10px] text-white/50">{crewName(w.crewId)}</p>}
+                    </div>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
           </div>
         </div>
       </div>

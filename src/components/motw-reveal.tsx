@@ -1,32 +1,37 @@
-import type { Prisma } from "@prisma/client";
 import { getCurrentUser } from "@/lib/auth";
-import { crewColor, crewName } from "@/lib/crews";
 import { db } from "@/lib/db";
-import { displayName, socialPhoto } from "@/lib/profile";
-import { firstField } from "@/lib/schema-info";
 import MotwRevealClient from "./motw-reveal-client";
 
-const WINDOW_MS = 28 * 86_400_000; // a win older than four weeks is no longer revealed
+const WINDOW_MS = 28 * 86_400_000; // a result older than four weeks is no longer shown
 
-// Only the winner, only when they have not seen it yet, and only once the week has been finalised
+type StoredWinner = { userId: string; name: string; photo: string | null; crewId: number | null; points: number };
+
+// Shown to every member once per finalised week — whether or not they're a winner.
 export default async function MotwReveal() {
   try {
     const user = await getCurrentUser();
     if (!user || user.isDeveloper || !user.hasCompletedOnboarding) return null;
 
-    const field = firstField("WeeklyResult", ["winnerId", "userId"]);
-    if (!field) return null;
-
-    const row = await db.weeklyResult.findFirst({
-      where: {
-        [field]: user.id,
-        isMotwRevealed: false,
-        weekStart: { gte: new Date(Date.now() - WINDOW_MS) },
-      } as unknown as Prisma.WeeklyResultWhereInput,
+    const recent = await db.weeklyResult.findMany({
+      where: { weekStart: { gte: new Date(Date.now() - WINDOW_MS) }, winnerIds: { isEmpty: false } },
       orderBy: { weekStart: "desc" },
-      select: { id: true, weekStart: true },
+      take: 5,
+      select: { id: true, weekStart: true, winners: true },
     });
+    if (recent.length === 0) return null;
+
+    const seen = await db.motwSeen.findMany({
+      where: { userId: user.id, resultId: { in: recent.map((r) => r.id) } },
+      select: { resultId: true },
+    });
+    const seenIds = new Set(seen.map((s) => s.resultId));
+    const row = recent.find((r) => !seenIds.has(r.id));
     if (!row) return null;
+
+    const winners = (Array.isArray(row.winners) ? (row.winners as unknown as StoredWinner[]) : []).filter(
+      (w) => w && typeof w.userId === "string"
+    );
+    if (winners.length === 0) return null;
 
     const week = new Date(row.weekStart).toLocaleDateString("en-KE", {
       day: "numeric",
@@ -34,16 +39,7 @@ export default async function MotwReveal() {
       timeZone: "Africa/Nairobi",
     });
 
-    return (
-      <MotwRevealClient
-        resultId={row.id}
-        name={displayName({ fullName: user.fullName, preferredName: user.preferredName })}
-        photo={socialPhoto(user)}
-        crew={user.crewId ? crewName(user.crewId) : ""}
-        color={crewColor(user.crewId)}
-        week={week}
-      />
-    );
+    return <MotwRevealClient resultId={row.id} week={week} winners={winners} meId={user.id} />;
   } catch (err) {
     console.error("[MotwReveal] Error loading reveal modal:", err);
     return null;

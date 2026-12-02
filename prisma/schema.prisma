@@ -515,6 +515,8 @@ model WeeklyResult {
   weekEnd        DateTime
   winnerId       String?
   winner         User?    @relation("WeeklyWins", fields: [winnerId], references: [id])
+  winnerIds      String[] @default([])
+  winners        Json?
   points         Int      @default(0)
   optionalCount  Int      @default(0)
   perfectWeek    Boolean  @default(false)
@@ -522,6 +524,16 @@ model WeeklyResult {
   createdAt      DateTime @default(now())
 
   @@index([winnerId])
+}
+
+model MotwSeen {
+  id       String   @id @default(cuid())
+  resultId String
+  userId   String
+  seenAt   DateTime @default(now())
+
+  @@unique([resultId, userId])
+  @@index([userId])
 }
 
 enum Gender {

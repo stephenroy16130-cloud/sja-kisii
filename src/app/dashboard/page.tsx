@@ -23,6 +23,8 @@ import FeeCard from "@/components/fee-card";
 import AppAccess from "@/components/app-access";
 import GenesisForm from "./genesis-form";
 import RegistrationToggle from "./registration-toggle";
+import AllTimeLeaderboard from "@/components/all-time-leaderboard";
+import { allTimeLeaderboard } from "@/lib/service-points";
 
 export const dynamic = "force-dynamic";
 
@@ -47,7 +49,7 @@ export default async function DashboardPage() {
     filters.push({ status: "PENDING_CREW", crewId: user.crewId });
   }
 
-  const [board, motw, setting, pending, members, locked] = await Promise.all([
+  const [board, motw, setting, pending, members, locked, ranking] = await Promise.all([
     leader ? crewLeaderboard() : Promise.resolve(null),
     loadMotw(user.id),
     db.systemSetting.findUnique({ where: { key: "registrationOpen" } }),
@@ -56,6 +58,7 @@ export default async function DashboardPage() {
       ? db.user.count({ where: { status: "ACTIVE", isSuperintendent: false, isDeveloper: false } })
       : Promise.resolve(0),
     canManage ? leadershipLocked() : Promise.resolve(false),
+    allTimeLeaderboard(),
   ]);
   const registrationOpen = setting?.value === true;
 
@@ -143,6 +146,7 @@ export default async function DashboardPage() {
       </div>
       {board && <CrewLeaderboard rows={board} />}
       <TrophyCase wins={motw.myWins} history={motw.myHistory} week={motw.myWeek} />
+      <AllTimeLeaderboard entries={ranking} meId={user.id} />
 
       {user.isDeveloper && (
         <section className={card}>
