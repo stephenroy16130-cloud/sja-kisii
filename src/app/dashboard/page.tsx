@@ -50,7 +50,7 @@ export default async function DashboardPage() {
   }
 
   const [board, motw, setting, pending, members, locked, ranking] = await Promise.all([
-    leader ? crewLeaderboard() : Promise.resolve(null),
+    crewLeaderboard(),
     loadMotw(user.id),
     db.systemSetting.findUnique({ where: { key: "registrationOpen" } }),
     filters.length ? db.user.count({ where: { OR: filters } }) : Promise.resolve(0),

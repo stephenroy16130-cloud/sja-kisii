@@ -26,7 +26,8 @@ const PATH: Record<EventType, string> = {
 };
 const WORD: Record<EventType, string> = { MEETING: "Meeting", FIELD_OP: "Field operation", TRAINING: "Training" };
 
-export default async function ApproveAttendancePage() {
+export default async function ApproveAttendancePage({ searchParams }: { searchParams: Promise<{ showHidden?: string }> }) {
+  const { showHidden } = await searchParams;
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
@@ -40,7 +41,7 @@ export default async function ApproveAttendancePage() {
   remindUnsubmittedCrews();
 
   const [compiledEvents, compiledOps, compiledTrainingList] = await Promise.all([
-    can(user, "meeting:manage") ? compiledMeetings() : Promise.resolve([]),
+    can(user, "meeting:manage") ? compiledMeetings(showHidden === "1") : Promise.resolve([]),
     can(user, "fieldop:manage") ? compiledFieldOps() : Promise.resolve([]),
     can(user, "training:verify") ? compiledTrainings() : Promise.resolve([]),
   ]);
@@ -75,7 +76,7 @@ export default async function ApproveAttendancePage() {
         </p>
       </div>
 
-      <CompiledAttendance events={compiledEvents} />
+      <CompiledAttendance events={compiledEvents} hideToggle={{ kind: "meeting", showingHidden: showHidden === "1" }} />
       <CompiledAttendance events={compiledOps} />
       <CompiledAttendance events={compiledTrainingList} />
 

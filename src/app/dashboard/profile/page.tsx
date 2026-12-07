@@ -9,6 +9,7 @@ import ReplayTour from "@/components/replay-tour";
 import ContextualTooltip from "@/components/contextual-tooltip";
 import PasskeyManager from "@/components/passkey-manager";
 import ProfileForms from "./profile-forms";
+import SuperintendentCrewPicker from "@/components/superintendent-crew-picker";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +22,7 @@ export default async function ProfilePage() {
       where: { id: me.id },
       select: {
         id: true, fullName: true, preferredName: true, email: true, phone: true,
-        dateOfBirth: true, gender: true, idType: true, idNumber: true, crewId: true,
+        dateOfBirth: true, gender: true, idType: true, idNumber: true, crewId: true, isSuperintendent: true,
         officialPhotoAt: true, socialPhotoAt: true,
       },
     }),
@@ -36,6 +37,7 @@ export default async function ProfilePage() {
         <p className="mt-1 text-sm text-white/50">Your official records and how other members see you.</p>
       </div>
       <AppAccess mode="full" />
+      {u.isSuperintendent && <SuperintendentCrewPicker currentCrewId={u.crewId} />}
       <ContextualTooltip
         id="hasSeenProfileTooltip"
         title="Biometric Sign-In"

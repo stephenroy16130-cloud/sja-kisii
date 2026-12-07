@@ -9,17 +9,17 @@ export type CompiledCrew = {
   absent: NamedMember[];
   excused: NamedMember[];
 };
-export type CompiledEvent = { id: string; title: string; date: Date; crews: CompiledCrew[] };
+export type CompiledEvent = { id: string; title: string; date: Date; crews: CompiledCrew[]; hidden?: boolean };
 
 const CREWS = [1, 2, 3, 4];
 
 // Meetings whose Sergeant or Corporal has submitted, compiled crew by crew.
-export async function compiledMeetings(): Promise<CompiledEvent[]> {
+export async function compiledMeetings(includeHidden = false): Promise<CompiledEvent[]> {
   const meetings = await db.meeting.findMany({
-    where: { archivedAt: null, qrToken: { not: null } },
+    where: { archivedAt: null, qrToken: { not: null }, ...(includeHidden ? {} : { hiddenFromReview: false }) },
     orderBy: { startsAt: "desc" },
     take: 25,
-    select: { id: true, title: true, startsAt: true },
+    select: { id: true, title: true, startsAt: true, hiddenFromReview: true },
   });
   if (meetings.length === 0) return [];
   const ids = meetings.map((m) => m.id);
@@ -64,7 +64,7 @@ export async function compiledMeetings(): Promise<CompiledEvent[]> {
       }
       return { crewId, submitted: { by: sub.submittedBy.fullName, at: sub.submittedAt }, present, absent, excused };
     });
-    if (crews.some((c) => c.submitted)) out.push({ id: m.id, title: m.title, date: m.startsAt, crews });
+    if (crews.some((c) => c.submitted)) out.push({ id: m.id, title: m.title, date: m.startsAt, crews, hidden: m.hiddenFromReview });
   }
   return out;
 }

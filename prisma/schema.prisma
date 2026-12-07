@@ -221,8 +221,9 @@ model Meeting {
   createdBy     User      @relation(fields: [createdById], references: [id])
   createdAt     DateTime  @default(now())
 
-  apologies  Apology[]
-  attendance AttendanceRecord[]
+  apologies        Apology[]
+  attendance       AttendanceRecord[]
+  hiddenFromReview Boolean            @default(false)
 }
 
 model Apology {

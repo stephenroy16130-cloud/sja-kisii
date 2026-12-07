@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import ReportButton from "@/components/report-button";
+import RemindIncompleteProfiles from "@/components/remind-incomplete-profiles";
 import { getCurrentUser } from "@/lib/auth";
 import { crewName } from "@/lib/crews";
 import { db } from "@/lib/db";
@@ -55,11 +56,12 @@ export default async function MembersPage() {
             their record.
           </p>
         </div>
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <Link href="/dashboard/members/admission" className="rounded-full border border-white/30 px-5 py-2.5 text-xs font-semibold transition hover:bg-white hover:text-black">
             Registration numbers
           </Link>
           <ReportButton />
+          <RemindIncompleteProfiles />
         </div>
       </div>
 
