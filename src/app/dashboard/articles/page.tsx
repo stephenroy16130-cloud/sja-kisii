@@ -10,6 +10,8 @@ import { displayName, socialPhoto } from "@/lib/profile";
 import { can } from "@/lib/rbac";
 import ArticleActions from "./article-actions";
 import ArticleForm from "./article-form";
+import ArticleBody from "@/components/article-body";
+import ProductGallery from "@/components/product-gallery";
 
 export const dynamic = "force-dynamic";
 
@@ -86,16 +88,11 @@ export default async function ArticlesPage() {
               </div>
 
               <h2 className="mt-5 text-2xl font-light tracking-tight">{a.title}</h2>
-              <div className="rich font-copy mt-4 text-sm text-white/80" dangerouslySetInnerHTML={{ __html: cleanHtml(a.content) }} />
+              <ArticleBody html={cleanHtml(a.content)} />
 
               {a.images.length > 0 && (
-                <div className={`mt-5 grid gap-2 ${a.images.length === 1 ? "" : "grid-cols-2"}`}>
-                  {a.images.map((id) => (
-                    <a key={id} href={`/api/files/${id}`} target="_blank" rel="noopener noreferrer">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={`/api/files/${id}`} alt="" loading="lazy" className="w-full rounded-2xl object-cover" />
-                    </a>
-                  ))}
+                <div className="mt-5 max-w-xs">
+                  <ProductGallery images={a.images.map((id) => `/api/files/${id}`)} alt={a.title} />
                 </div>
               )}
 

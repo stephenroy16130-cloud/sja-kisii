@@ -33,7 +33,7 @@ export const POST = route(async (req: Request, ctx: { params: Promise<{ id: stri
   return Response.json({ id, action });
 });
 
-// Editing: only the author
+// Editing: the author, or the DO Admin correcting someone else's article
 const editSchema = z.object({
   title: z.string().trim().min(3, "Title is too short").max(150),
   content: z.string().max(100_000),
@@ -46,7 +46,7 @@ export const PUT = route(async (req: Request, ctx: { params: Promise<{ id: strin
 
   const a = await db.article.findUnique({ where: { id }, select: { authorId: true } });
   if (!a) throw new HttpError(404, "Article not found");
-  if (a.authorId !== actor.id) throw new HttpError(403, "You can only edit your own articles");
+  if (a.authorId !== actor.id && !canModerate(actor)) throw new HttpError(403, "You can only edit your own articles");
 
   const html = cleanHtml(d.content);
   if (plainText(html).length < 10) throw new HttpError(400, "Write the article text (at least 10 characters)");
