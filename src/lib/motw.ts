@@ -211,33 +211,25 @@ export async function loadMotw(userId: string) {
     const wins = new Map<string, number>();
     for (const r of allResults) for (const id of r.winnerIds) wins.set(id, (wins.get(id) ?? 0) + 1);
 
-    const group = topGroup(standings);
-    const groupIds = new Set(group.map((g) => g.userId));
-    const leaders = standings.slice(0, Math.max(3, group.length)).map((s) => ({
-      userId: s.userId, name: s.name, photo: s.photo, crewId: s.crewId, points: s.points,
-      wins: wins.get(s.userId) ?? 0, tied: groupIds.has(s.userId),
-    }));
-
     const lastWinnersRaw = Array.isArray(lastResult?.winners) ? (lastResult.winners as unknown as StoredWinner[]) : [];
     const lastWinners = lastWinnersRaw
       .filter((w) => w && typeof w.userId === "string")
       .map((w) => ({ userId: w.userId, name: w.name, photo: w.photo, crewId: w.crewId, points: w.points, wins: wins.get(w.userId) ?? 0 }));
 
-    const myRank = rankOf(standings, userId);
     const mine = standings.find((s) => s.userId === userId);
 
     return {
       hall: {
         weekLabel: weekLabel(start),
-        leaders,
+        leaders: [],
         last: lastResult ? { weekLabel: weekLabel(lastResult.weekStart), winners: lastWinners } : null,
       },
       myWins: wins.get(userId) ?? 0,
       myHistory: myHistory.map((h) => ({ weekLabel: weekLabel(h.weekStart), points: h.points })),
       myWeek: {
         points: mine?.points ?? 0,
-        rank: myRank?.rank ?? null,
-        tiedWith: myRank?.tiedWith ?? 0,
+        rank: null,
+        tiedWith: 0,
         perfect: mine?.perfect ?? false,
       },
     };

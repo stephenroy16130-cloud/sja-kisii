@@ -33,9 +33,9 @@ export default function TrophyCase({
             {week.points} <span className="text-sm text-white/40">pts</span>
           </p>
           <p className="mt-1 text-xs text-white/50">
-            {week.rank
-              ? `Rank #${week.rank}${week.tiedWith > 0 ? ` (tied with ${week.tiedWith} other${week.tiedWith > 1 ? "s" : ""})` : ""} on the board`
-              : "Not on the board yet"}
+            {week.points > 0
+              ? "Standings stay hidden until the Member of the Week is crowned."
+              : "Attend meetings, field ops or training to earn points this week."}
             {week.perfect && <span className="ml-2 text-ok">Perfect week bonus</span>}
           </p>
         </div>

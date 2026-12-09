@@ -94,6 +94,7 @@ Points and Member of the Week
 - Points: a meeting ${MEETING_POINTS}, a field operation ${FIELD_OP_POINTS}, verified training ${TRAINING_POINTS}. A band practice earns ${BAND_POINTS} band points, which never add to the weekly score and only break ties.
 - Perfect week bonus: 5 extra points for being present at every event the crew had that week.
 - The week runs Monday to Sunday, Nairobi time. The winner is crowned on Monday at 12:00.
+- Current leading members during the week stay hidden until the Member of the Week is crowned.
 - Ties are broken by: more optional activities (field operations and training), then more band points, then the member who joined earliest.
 - The winner sees a reveal animation the next time they open Home. The Hall of Fame shows the winner and the Trophy case shows lifetime wins.
 - Points in service on Home is the all-time total of attendance points. It does not include the weekly bonus.
